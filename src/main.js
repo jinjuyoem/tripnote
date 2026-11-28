@@ -2372,7 +2372,7 @@ function locAmt(t, e) {
   return e.cur === t.currency ? (e.refund ? -1 : 1) * (Number(e.amount) || 0) : toKRW(t, e) / Number(t.rate);
 }
 /** 정산 계산. mode: 'krw'(원화로 환산) | 'local'(여행 통화로 환산) | 'mixed'(쓴 화폐 그대로, 통화별로 따로) */
-function settleCore(t, exps, amtOf, eps, pbAmt) {
+function settleCore(t, exps, amtOf, eps, pbAmt, pbList = t.paidBacks || []) {
   // 초대로 참여한 사람 + (예전에 이름으로 넣었던 사람이 지출에 남아 있으면 같이)
   const now = peopleOf(t);
   const people = [...new Set([...now, ...S.expenses.flatMap((e) => [...payerList(e), ...(e.split || [])])].filter(Boolean))]; const bal = {}, paid = {}, owe = {}, rows = {};
@@ -2389,7 +2389,7 @@ function settleCore(t, exps, amtOf, eps, pbAmt) {
     people.forEach((m) => { const p = ps.reduce((s, [x, f]) => s + (x === m ? amt * f : 0), 0), o = split.includes(m) ? sh : 0; if (p || o) rows[m].push({ e, p, o }); });
   });
   // 이미 보낸 돈(정산 완료 체크) — 보낸 사람은 갚은 만큼 +, 받은 사람은 −
-  const done = (t.paidBacks || []).filter((pb) => pb.from in bal && pb.to in bal).map((pb) => ({ pb, x: Number(pbAmt(pb)) || 0 })).filter((d) => d.x);
+  const done = pbList.filter((pb) => pb.from in bal && pb.to in bal).map((pb) => ({ pb, x: Number(pbAmt(pb)) || 0 })).filter((d) => d.x);
   const sent = {}, recv = {}; people.forEach((m) => { sent[m] = 0; recv[m] = 0; });
   done.forEach(({ pb, x }) => { bal[pb.from] += x; bal[pb.to] -= x; addPd(pb.from, pb.to, -x); sent[pb.from] += x; recv[pb.to] += x; rows[pb.from].push({ pb, s: x }); rows[pb.to].push({ pb, r: x }); });
   if (!S.settleMin) {
@@ -2469,14 +2469,19 @@ function settle(t, mode = 'krw') {
   }
   // 쓴 화폐 그대로: 통화마다 따로 정산. 원화·현지 통화 보기에서 체크한 '보낸 돈'은 여행 통화(없으면 원화)로 반영
   const home = hasLocalCur(t) ? t.currency : 'KRW';
-  const curs = [...new Set([...S.expenses.map(curOf), ...(t.paidBacks || []).map((pb) => pb.cur || home)])];
+  // 이미 정산 끝난 구간(settledCut까지의 지출 + 그때까지 보낸 돈)은 합이 0으로 맞춰진 상태 → 통화별로 나누면 자투리가 생기니 빼고 계산
+  const cut = settledCut(t);
+  const exps = S.expenses.filter((e) => !(cut && (e.createdAt || 0) <= cut));
+  const pbs = (t.paidBacks || []).filter((pb) => !(cut && pb.at && pb.at <= cut));
+  const oldPbs = (t.paidBacks || []).filter((pb) => !pbs.includes(pb));
+  const curs = [...new Set([...exps.map(curOf), ...pbs.map((pb) => pb.cur || home)])];
   curs.sort((a, b) => (a === home ? -1 : b === home ? 1 : a === 'KRW' ? -1 : b === 'KRW' ? 1 : a.localeCompare(b)));
   const by = {};
   curs.forEach((cur) => {
-    by[cur] = settleCore(t, S.expenses.filter((e) => curOf(e) === cur), (e) => (e.refund ? -1 : 1) * (Number(e.amount) || 0), cur === 'KRW' ? 0.5 : 0.005,
-      (pb) => (pb.cur ? (pb.cur === cur ? pb.amt : 0) : cur !== home ? 0 : home === 'KRW' ? pb.krw : pb.loc ?? pb.krw / Number(t.rate)));
+    by[cur] = settleCore(t, exps.filter((e) => curOf(e) === cur), (e) => (e.refund ? -1 : 1) * (Number(e.amount) || 0), cur === 'KRW' ? 0.5 : 0.005,
+      (pb) => (pb.cur ? (pb.cur === cur ? pb.amt : 0) : cur !== home ? 0 : home === 'KRW' ? pb.krw : pb.loc ?? pb.krw / Number(t.rate)), pbs);
   });
-  return { mixed: true, curs, by, people: by[curs[0]]?.people || peopleOf(t), odd: by[curs[0]]?.odd || [] };
+  return { mixed: true, curs, by, oldPbs, people: by[curs[0]]?.people || peopleOf(t), odd: by[curs[0]]?.odd || [] };
 }
 /** 정산 '보냈어요' — 원화·현지 통화(·쓴 통화) 금액을 같이 저장 */
 function xferDone(a, b, cur) {
@@ -2532,8 +2537,10 @@ function viewSettle(t) {
     // 원화·현지 통화 보기에서 '보냈어요'로 다 끝냈으면(통화 섞어 보낸 것) 통화별로 남은 자투리는 서로 상쇄되는 것 → 정산 끝
     const pbNoCur = (t.paidBacks || []).some((pb) => !pb.cur);
     const allDone = pbNoCur && !settle(t, 'krw').xs.length;
+    // 이미 끝난 정산에서 보낸 돈은 계산엔 안 넣지만 목록엔 보여줌(보낸 그대로: 쓴 통화 or 원화)
+    const oldDones = R.oldPbs.map((pb) => ({ pb, x: pb.cur ? pb.amt : pb.krw, cur: pb.cur || 'KRW' })).filter((d) => d.x);
     const all = allDone ? [] : R.curs.flatMap((cur) => R.by[cur].xs.map(([a, b, x]) => ({ a, b, x, cur })));
-    const dones = R.curs.flatMap((cur) => R.by[cur].done.map((d) => ({ ...d, cur })));
+    const dones = [...oldDones, ...R.curs.flatMap((cur) => R.by[cur].done.map((d) => ({ ...d, cur })))];
     const text = all.length ? `[${t.name} 정산 · 쓴 화폐 그대로]\n` + all.map(({ a, b, x, cur }) => `${a} → ${b} ${fmCur(cur, x)}`).join('\n') : '';
     return `${seg}<div class="card"><h3>보낼 돈<button class="minchip ${S.settleMin ? 'on' : ''}" data-act="settleMin">${S.settleMin ? '✓ ' : ''}송금 횟수 줄이기</button></h3>
       ${all.length ? all.map(({ a, b, x, cur }) => xferRow(a, b, fmCur(cur, x), '', cur)).join('')
@@ -2542,7 +2549,7 @@ function viewSettle(t) {
       ${dones.length ? `<div class="xdonelist"><div class="small muted">보낸 돈 · 누르면 취소</div>${dones.map(({ pb, x, cur }) => doneBtn(pb, fmCur(cur, x))).join('')}</div>` : ''}</div>
     ${oddBox(R.odd)}
     ${R.curs.map((cur) => `<div class="card"><h3>사람별 내역 · ${esc(cur === 'KRW' ? '원화' : curName(cur))} <span class="small muted" style="font-weight:400">· 눌러서 지출별로 보기</span></h3>${personBox(R.by[cur], (x) => fmCur(cur, x))}</div>`).join('')}
-    <p class="small muted" style="padding:0 4px">${S.settleMin ? '송금 횟수가 적게 사람을 묶어서 보여줘요. ' : '누가 누구 돈으로 얼마 썼는지 둘 사이끼리 상계해서 보여줘요. '}환율 없이 통화마다 따로 정산해요. 같은 사람끼리 통화별로 따로 보내면 돼요.${(t.paidBacks || []).some((pb) => !pb.cur) ? ` 원화·${esc(cn)} 보기에서 체크한 보낸 돈은 ${esc(hasLocalCur(t) ? cn : '원화')} 쪽에 반영돼요.` : ''}</p>`;
+    <p class="small muted" style="padding:0 4px">${S.settleMin ? '송금 횟수가 적게 사람을 묶어서 보여줘요. ' : '누가 누구 돈으로 얼마 썼는지 둘 사이끼리 상계해서 보여줘요. '}환율 없이 통화마다 따로 정산해요. 같은 사람끼리 통화별로 따로 보내면 돼요.${R.curs.some((cur) => R.by[cur].done.some((d) => !d.pb.cur)) ? ` 원화·${esc(cn)} 보기에서 체크한 보낸 돈은 ${esc(hasLocalCur(t) ? cn : '원화')} 쪽에 반영돼요.` : ''}</p>`;
   }
 
   const local = mode === 'local';
