@@ -177,13 +177,18 @@ export async function geocodeAirport(code) {
   return null;
 }
 
+// 경로 지점: 장소 ID → 이름(주소) → 좌표 순. 좌표로 찍으면 건물 안·도로 없는 곳에 떨어져 길을 못 찾는 경우가 많아서
+const wayOf = (p) => (p.placeId ? { placeId: p.placeId }
+  : p.addr ? { address: p.addr }
+  : { location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+
 /** 두 지점 사이 거리·시간 (Routes API). mode: WALK | TRANSIT | DRIVE | BICYCLE
  * opt: { time:'HH:MM', date:'YYYY-MM-DD'(그날 요일 기준), offsetMin: 현지 UTC 오프셋(분) } */
 export async function computeRoute(from, to, mode, opt = {}) {
   if (!mapsEnabled) return null;
   const body = {
-    origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
-    destination: { location: { latLng: { latitude: to.lat, longitude: to.lng } } },
+    origin: wayOf(from),
+    destination: wayOf(to),
     travelMode: mode, languageCode: 'ko',
   };
   if (mode === 'DRIVE') body.routingPreference = 'TRAFFIC_UNAWARE';

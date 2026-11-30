@@ -845,10 +845,20 @@ const placeUrl = (t, i) => i.placeId
   : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(i.title + (t.city ? ' ' + t.city : ''));
 const ll = (i) => (i.lat != null && i.lng != null ? `${i.lat},${i.lng}` : null);
 function routeUrl(t, items) {
-  const pts = items.filter((i) => i.cat !== '이동').map((i) => ll(i) || i.title + (t.city ? ' ' + t.city : ''));
-  if (pts.length < 2) return null;
-  const o = pts[0], d = pts[pts.length - 1], w = pts.slice(1, -1).slice(0, 8);
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(o)}&destination=${encodeURIComponent(d)}${w.length ? '&waypoints=' + encodeURIComponent(w.join('|')) : ''}&travelmode=transit`;
+  const its = items.filter((i) => i.cat !== '이동');
+  if (its.length < 2) return null;
+  // 이름으로 넘기고, 장소 ID 있으면 같이 (구글맵이 정확한 장소로 잡음)
+  const name = (i) => (i.placeId || !ll(i) ? i.title + (!i.placeId && t.city ? ' ' + t.city : '') : ll(i));
+  const o = its[0], d = its[its.length - 1], w = its.slice(1, -1).slice(0, 8);
+  const pid = (i) => i.placeId || '';
+  let u = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(name(o))}&destination=${encodeURIComponent(name(d))}`;
+  if (o.placeId) u += '&origin_place_id=' + encodeURIComponent(o.placeId);
+  if (d.placeId) u += '&destination_place_id=' + encodeURIComponent(d.placeId);
+  if (w.length) {
+    u += '&waypoints=' + encodeURIComponent(w.map(name).join('|'));
+    if (w.some((i) => i.placeId)) u += '&waypoint_place_ids=' + encodeURIComponent(w.map(pid).join('|'));
+  }
+  return u + '&travelmode=transit';
 }
 
 /** 그날 화면에 나오는 줄(일정 + 항공편) */
@@ -877,12 +887,12 @@ function planRows(d) {
 function rowStop(r) {
   if (r.kind === 'item') {
     const i = r.i; if (!ll(i)) return null;
-    return { id: i.id, lat: i.lat, lng: i.lng, time: i.time, title: i.title, move: i.move, moveMode: i.moveMode, _col: 'items', _doc: i.id, _mk: 'move', _mmk: 'moveMode', _tk: 'tinfo' };
+    return { id: i.id, lat: i.lat, lng: i.lng, placeId: i.placeId || null, time: i.time, title: i.title, move: i.move, moveMode: i.moveMode, _col: 'items', _doc: i.id, _mk: 'move', _mmk: 'moveMode', _tk: 'tinfo' };
   }
   const f = r.f; const dep = f._kind === 'dep'; const g = dep ? f.depGeo : f.arrGeo;
   if (!g) return null;
   return {
-    id: `${f.id}~${f._kind}`, lat: g.lat, lng: g.lng, time: r.time, title: `${dep ? f.from : f.to} 공항`, air: f._kind,
+    id: `${f.id}~${f._kind}`, lat: g.lat, lng: g.lng, addr: `${dep ? f.from : f.to} Airport`, time: r.time, title: `${dep ? f.from : f.to} 공항`, air: f._kind,
     move: dep ? f.moveDep : f.moveArr, moveMode: dep ? f.moveModeDep : f.moveModeArr,
     _col: 'flights', _doc: f.id, _mk: dep ? 'moveDep' : 'moveArr', _mmk: dep ? 'moveModeDep' : 'moveModeArr', _tk: dep ? 'tinfoDep' : 'tinfoArr',
   };
@@ -1666,7 +1676,9 @@ const segMode = (_t, i) => i.moveMode || 'auto';
 // 구간 키: 좌표 + 수단만 (일정 순서가 바뀌어도 같은 두 지점이면 다시 계산 안 함)
 const c5 = (x) => Number(x).toFixed(5);
 // 'r2' = 대중교통 대기시간 빼고 요일·시차 맞춘 계산 (예전 값은 다시 계산)
-const segKey = (from, to, mode) => [c5(from.lat), c5(from.lng), c5(to.lat), c5(to.lng), mode, ...(mode === 'auto' || mode === 'transit' ? ['r2'] : [])].join('|');
+// 장소 ID·이름으로 계산하는 구간은 'p' — 좌표로 계산해 둔 예전 결과(못 찾음 포함) 대신 한 번 새로 계산
+const byName = (p) => !!(p.placeId || p.addr);
+const segKey = (from, to, mode) => [c5(from.lat), c5(from.lng), c5(to.lat), c5(to.lng), mode, ...(mode === 'auto' || mode === 'transit' ? ['r2'] : []), ...(byName(from) || byName(to) ? ['p'] : [])].join('|');
 const oldSegKey = (from, to, mode) => [from.id, from.lat, from.lng, to.lat, to.lng, mode].join('|'); // 예전에 저장된 결과도 재사용
 const segCache = new Map(); // key -> {meters,secs,used} | {none} | 'loading' | {err}
 // 여행 전체가 같이 쓰는 경로 결과 (trips/{id}/routes/{key}). 동행인이 이미 계산한 구간은 API 안 부름
@@ -1684,7 +1696,10 @@ function putRoute(t, key, res) {
   routeStore.map.set(key, v);
   setDoc(doc(db, 'trips', t.id, 'routes', key), v).catch(() => {});
 }
-const gDirUrl = (from, to, m) => `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&travelmode=${MOVES[m][3]}`;
+// 길찾기 링크도 이름(+장소 ID)으로 — 좌표만 넘기면 구글맵에서 '지점'으로 찍혀 길을 잘 못 찾음
+const dirEnd = (k, p) => (p.placeId ? `${k}=${encodeURIComponent(p.title || `${p.lat},${p.lng}`)}&${k}_place_id=${encodeURIComponent(p.placeId)}`
+  : p.addr ? `${k}=${encodeURIComponent(p.addr)}` : `${k}=${p.lat},${p.lng}`);
+const gDirUrl = (from, to, m) => `https://www.google.com/maps/dir/?api=1&${dirEnd('origin', from)}&${dirEnd('destination', to)}&travelmode=${MOVES[m][3]}`;
 const segCN = (from, to) => inChina(from) && inChina(to);
 // 중국 본토 구간은 고덕 길찾기
 const dirUrl = (from, to, m) => (segCN(from, to) ? amapDirUrl(from, to, m) : gDirUrl(from, to, m));
@@ -1714,7 +1729,7 @@ function segResult(from, to, mode) {
   const k = segKey(from, to, mode);
   if (segCache.has(k)) return segCache.get(k);
   const m = to.move; // 저장해 둔 계산 결과 재사용 (API 호출 아끼기)
-  if (m && (m.key === k || (!k.endsWith('|r2') && m.key === oldSegKey(from, to, mode)))) { segCache.set(k, m); return m; }
+  if (m && (m.key === k || (!/\|(r2|p)$/.test(k) && m.key === oldSegKey(from, to, mode)))) { segCache.set(k, m); return m; }
   const g = routeStore.map.get(k);
   if (g) { segCache.set(k, g); return g; }
   return null;
