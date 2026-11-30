@@ -1121,7 +1121,7 @@ function dayStats(t, d, p) {
     const used = r.used || segMode(null, b);
     if (used === 'walk' && r.secs) { walkS += r.secs; walkM += r.meters || 0; }
   }
-  const de = S.expenses.filter((e) => e.date === d);
+  const de = S.expenses.filter((e) => e.date === d && !e.prep);
   const spent = p
     ? de.reduce((s, e) => { const sp = e.split?.length ? e.split : peopleOf(t); return s + (sp.includes(p) ? toKRW(t, e) / sp.length : 0); }, 0)
     : de.reduce((s, e) => s + toKRW(t, e), 0);
@@ -2284,6 +2284,9 @@ const CUR_NAME = { JPY: '엔', USD: '달러', EUR: '유로', CNY: '위안', TWD:
 const curName = (c) => CUR_NAME[c] || c;
 const rateLabel = (cur, perOne) => `${rateUnit(cur)} ${cur} = ${num((Number(perOne) || 0) * rateUnit(cur))}원`;
 /** 같은 날 지출 순서: 꾹 눌러 옮긴 순서(pos)가 있으면 그것, 없으면 최근 것 위 */
+const PREP_KEY = '🧳 여행 준비';
+/** 여행 준비로 쓴 돈: 직접 '여행 준비'로 고른 것 + (예전 지출) 여행 시작 전 날짜로 적힌 것. 폼에서 '날짜'를 고르면 prep:false라 날짜로 둠 */
+function isPrepExp(t, e) { if (e.prep === false) return false; return !!e.prep || !!(e.date && t?.start && !String(t.start).startsWith('day') && e.date < t.start); }
 function sortDayExp(es) {
   // 순서 정한 뒤에 새로 들어온 지출(pos 없음)은 맨 위
   const np = es.filter((e) => typeof e.pos !== 'number').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -2304,8 +2307,9 @@ function viewMoney(t) {
   const byPay = {}; list.forEach((e) => { if (e.pay && !e.refund) byPay[e.pay] = (byPay[e.pay] || 0) + toKRW(t, e); });
   const payBits = PAY_METHODS.filter((p) => byPay[p]).map((p) => `<span>${PAY_ICON[p]} ${p} ${won(byPay[p])}</span>`);
   if (refunds > 0.5) payBits.push(`<span class="rf">↩︎ 환급 +${won(refunds)}</span>`);
-  const groups = {}; list.forEach((e) => { (groups[e.date || '날짜 없음'] ||= []).push(e); });
-  const gkeys = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+  const groups = {}; list.forEach((e) => { (groups[isPrepExp(t, e) ? PREP_KEY : e.date || '날짜 없음'] ||= []).push(e); });
+  // 여행 준비는 날짜 대신 맨 아래 한 묶음 (날짜 최신순 다음)
+  const gkeys = Object.keys(groups).filter((k) => k !== PREP_KEY).sort((a, b) => b.localeCompare(a)).concat(groups[PREP_KEY] ? [PREP_KEY] : []);
   const hasLocal = t.currency && t.currency !== 'KRW' && Number(t.rate) > 0;
   const showLocal = hasLocal && S.sumLocal;
   // 현지 통화로 보기: 그 통화로 쓴 건 원래 금액, 나머지는 원화를 기본 환율로 나눔
@@ -3345,7 +3349,7 @@ function flightForm(t, f) {
 function expForm(t, e) {
   const isNew = !e; const people = peopleOf(t);
   const today = fmtD(new Date()); const days = tripDays(t);
-  e = e || { title: '', amount: '', cur: t.currency || 'KRW', payer: people.includes(myName(t)) ? myName(t) : people[0], split: [...people], date: days.includes(today) ? today : (days[0].startsWith('day') ? today : days[0]), cat: '식비', pay: localStorage.getItem('payMethod') || '카드' };
+  e = e || { title: '', amount: '', cur: t.currency || 'KRW', payer: people.includes(myName(t)) ? myName(t) : people[0], split: [...people], date: days.includes(today) ? today : (days[0].startsWith('day') ? today : days[0]), prep: !days[0].startsWith('day') && today < days[0], cat: '식비', pay: localStorage.getItem('payMethod') || '카드' };
   const curs = [...new Set([t.currency || 'KRW', 'KRW'])];
   openSheet(`<h2>${isNew ? '지출 추가' : '지출 수정'}</h2>
     <div class="mseg" id="expKind"><button type="button" class="${e.refund ? '' : 'on'}" data-k="0">− 지출</button><button type="button" class="${e.refund ? 'on' : ''}" data-k="1">+ 환급·받은 돈</button></div>
@@ -3359,10 +3363,19 @@ function expForm(t, e) {
     <label class="f" id="payRow"><span>결제 수단</span>${pills('pay', PAY_METHODS, e.pay || '')}</label>
     <div class="f"><span id="payerLbl" class="flbl">결제한 사람 <small class="muted">(여러 명 가능)</small></span>${payerPick('payer', people, e, people.includes(myName(t)) ? myName(t) : people[0])}</div>
     <label class="f"><span>나눌 사람</span>${pills('split', people, e.split || people, true)}</label>
-    <label class="f"><span>날짜</span><input class="inp" type="date" name="date" value="${esc(e.date)}"></label>
+    <div class="f"><span class="flbl">언제</span><div class="mseg" id="expWhen"><button type="button" data-w="0">날짜</button><button type="button" data-w="1">🧳 여행 준비</button></div>
+      <input class="inp" type="date" name="date" value="${esc(e.date || (days.includes(today) ? today : days[0].startsWith('day') ? today : days[0]))}" style="margin-top:8px">
+      <div class="hint" id="prepHint">항공권·숙소·준비물처럼 떠나기 전에 쓴 돈은 날짜 대신 '여행 준비'로 모아 보여요.</div></div>
     <div class="rowbtns">${isNew ? '' : '<button class="btn danger" data-x="del">삭제</button>'}<button class="btn dark" data-x="save">저장</button></div>`, (sh) => {
     wirePills(sh); const v = fval(sh); wirePayers(sh, 'payer', e, '[name=amount]');
     let refund = !!e.refund;
+    let prep = isPrepExp(t, e);
+    const paintWhen = () => {
+      sh.querySelectorAll('#expWhen button').forEach((b) => b.classList.toggle('on', (b.dataset.w === '1') === prep));
+      sh.querySelector('[name=date]').hidden = prep; sh.querySelector('#prepHint').hidden = !prep;
+    };
+    paintWhen();
+    sh.querySelector('#expWhen').addEventListener('click', (ev) => { const b = ev.target.closest('[data-w]'); if (!b) return; prep = b.dataset.w === '1'; paintWhen(); });
     const paintKind = () => {
       sh.querySelectorAll('#expKind button').forEach((b) => b.classList.toggle('on', (b.dataset.k === '1') === refund));
       sh.querySelector('#payRow').hidden = refund;
@@ -3406,7 +3419,7 @@ function expForm(t, e) {
       const split = pillVal(sh, 'split'); if (!split.length) return toast('나눌 사람을 한 명 이상 골라 주세요');
       const pp = readPayers(sh, 'payer', amount, people[0]); if (pp.err) return toast(pp.err);
       const cur = curNow(); const rIn = Number(sh.querySelector('[name=rate]')?.value);
-      const data = { title: v('title'), amount, cur, rate: cur !== 'KRW' && rIn > 0 ? rIn / rateUnit(cur) : null, cat: pillVal(sh, 'cat')[0] || '기타', refund, pay: refund ? null : pillVal(sh, 'pay')[0] || null, payer: pp.payer, payers: pp.payers, split, date: v('date'), vendor: isAir() ? v('vendor') || null : null };
+      const data = { title: v('title'), amount, cur, rate: cur !== 'KRW' && rIn > 0 ? rIn / rateUnit(cur) : null, cat: pillVal(sh, 'cat')[0] || '기타', refund, pay: refund ? null : pillVal(sh, 'pay')[0] || null, payer: pp.payer, payers: pp.payers, split, prep, date: prep ? null : v('date'), vendor: isAir() ? v('vendor') || null : null };
       try { if (data.pay) localStorage.setItem('payMethod', data.pay); } catch {}
       closeSheet();
       if (isNew) await write(() => setDoc(doc(db, 'trips', t.id, 'expenses', uid()), { ...data, createdAt: Date.now(), by: S.user.uid }));

@@ -1323,3 +1323,4 @@ button.xfer.ok .arrow{color:inherit}
 .payamt .inp{flex:1;padding-top:8px;padding-bottom:8px}
 .paerr{color:#E5484D;font-weight:600}
 .flbl small,.f>span small{font-weight:400;font-size:11px}
+.inp[hidden],.hint[hidden]{display:none}
