@@ -25,7 +25,7 @@ const S = {
   access: null, isAdmin: false, unsubAccess: null, requested: false, // 비공개 베타: 'checking' | 'ok' | 'no'
   profiles: new Map(), // uid -> {name, photo}
   weather: {}, weatherFor: null,
-  checks: [], packMine: false, wishSort: 'new', wishHideAdded: (() => { try { return localStorage.getItem('wishHideAdded') === '1'; } catch { return false; } })(), moneyView: 'list', forkView: (() => { try { return localStorage.getItem('forkView') === 'list' ? 'list' : 'side'; } catch { return 'side'; } })(), sumLocal: (() => { try { return localStorage.getItem('sumLocal') === '1'; } catch { return false; } })(), settleMode: (() => { try { return localStorage.getItem('settleMode') || null; } catch { return null; } })(), settleMin: (() => { try { return localStorage.getItem('settleMin') === '1'; } catch { return false; } })(), fresh: {}, share: null,
+  checks: [], packMine: false, wishSort: 'new', wishHideAdded: (() => { try { return localStorage.getItem('wishHideAdded') === '1'; } catch { return false; } })(), moneyView: 'list', pcatOpen: (() => { try { return localStorage.getItem('pcatOpen') === '1'; } catch { return false; } })(), forkView: (() => { try { return localStorage.getItem('forkView') === 'list' ? 'list' : 'side'; } catch { return 'side'; } })(), sumLocal: (() => { try { return localStorage.getItem('sumLocal') === '1'; } catch { return false; } })(), settleMode: (() => { try { return localStorage.getItem('settleMode') || null; } catch { return null; } })(), settleMin: (() => { try { return localStorage.getItem('settleMin') === '1'; } catch { return false; } })(), fresh: {}, share: null,
 };
 const DELETE_FLAG = 'tn_pending_delete';
 const params = new URLSearchParams(location.search);
@@ -2318,10 +2318,11 @@ function viewMoney(t) {
   }
   const payBits2 = showLocal ? PAY_METHODS.filter((p) => byPay[p]).map((p) => `<span>${PAY_ICON[p]} ${p} ${mv(byPay[p])}</span>`).concat(refunds > 0.5 ? [`<span class="rf">↩︎ 환급 +${mv(refunds)}</span>`] : []) : payBits;
   const payLine2 = payBits2.length ? `<div class="paysum">${payBits2.join('')}</div>` : '';
+  const perCat = multi && list.length ? personCatsHtml(t, list, mv) : '';
   return `${seg}<div class="sum ${hasLocal ? 'curtog' : ''}" ${hasLocal ? 'data-act="sumCur" role="button"' : ''}><div class="lbl">총 지출${refunds > 0.5 ? ' (환급 뺀 금액)' : ''} ${hasLocal ? `· 기본 환율 ${esc(rateLabel(t.currency, t.rate))}` : ''}${hasLocal ? `<span class="curchip">${showLocal ? '원화로 보기' : `${esc(curName(t.currency))}로 보기`} ⇄</span>` : ''}</div>
     <div class="big">${bigTxt}</div>
     <div class="bars">${spent ? cats.map(([c, v]) => `<div style="width:${(v / spent) * 100}%;background:${ECATS[c] || '#888'}"></div>`).join('') : ''}</div>
-    <div class="legend">${cats.map(([c, v]) => `<span><i style="background:${ECATS[c] || '#888'}"></i>${esc(c)} ${mv(v)}</span>`).join('')}${total ? `<span>· 1인당 약 ${mv(total / n)}</span>` : ''}</div>${payLine2}</div>
+    <div class="legend">${cats.map(([c, v]) => `<span><i style="background:${ECATS[c] || '#888'}"></i>${esc(c)} ${mv(v)}</span>`).join('')}${total ? `<span>· 1인당 약 ${mv(total / n)}</span>` : ''}</div>${payLine2}</div>${perCat}
   ${list.length ? `${list.length > 1 || cut ? `<div class="lphint" style="text-align:right;margin:-4px 4px 0">${cut ? '<s>빗금</s> = 정산 끝난 지출' : ''}${cut && list.length > 1 ? ' · ' : ''}${list.length > 1 ? '꾹 눌러서 순서 바꾸기' : ''}</div>` : ''}` + gkeys.map((d) => { const es = sortDayExp(groups[d]); return `<div class="dategrp">${esc(d.includes('-') ? md(d) : d)} · ${won(es.reduce((s, e) => s + toKRW(t, e), 0))}</div>
     <div class="explist" data-d="${esc(d)}">${es.map((e) => {
       const col = ECATS[e.cat] || '#888'; const local = e.cur !== 'KRW' && t.currency && t.currency !== 'KRW';
@@ -2333,6 +2334,31 @@ function viewMoney(t) {
         <div class="amt">${local ? `${sign}${num(e.amount)} ${esc(e.cur)}<small>${sign}${won(Math.abs(toKRW(t, e)))}</small>` : `${sign}${won(e.amount)}`}</div></button>`;
     }).join('')}</div>`; }).join('')
     : '<div class="empty"><b>기록된 지출이 없어요</b>쓴 돈을 바로바로 적어 두면 정산이 쉬워요.</div>'}`;
+}
+/** 사람별 · 분류별 쓴 돈 = 각자 나눠 낸 몫(나눌 사람 기준, 결제한 사람 아님). 환급도 나눌 사람끼리 나눠서 뺌 */
+function personCatsHtml(t, list, mv) {
+  const people = peopleOf(t);
+  const per = {}; people.forEach((p) => { per[p] = { cats: {}, refund: 0 }; });
+  list.forEach((e) => {
+    let sp = (e.split || []).filter((m) => m in per); if (!sp.length) sp = people;
+    const sh = toKRW(t, e) / sp.length;
+    sp.forEach((m) => { if (e.refund) per[m].refund -= sh; else per[m].cats[e.cat || '기타'] = (per[m].cats[e.cat || '기타'] || 0) + sh; });
+  });
+  const rows = people.map((p) => {
+    const cats = Object.entries(per[p].cats).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
+    const spent = cats.reduce((s, [, v]) => s + v, 0);
+    return { p, cats, spent, net: spent - per[p].refund, refund: per[p].refund };
+  }).sort((a, b) => b.net - a.net);
+  const max = Math.max(1, ...rows.map((r) => r.spent));
+  const open = S.pcatOpen;
+  return `<div class="pcats">
+    <button type="button" class="pc-hd" data-act="pcatOpen" aria-expanded="${open ? 'true' : 'false'}"><span>사람별 쓴 돈</span><small>나눠 낸 몫 기준</small><i class="ti-caret">${open ? '▴' : '▾'}</i></button>
+    ${open ? rows.map((r) => `<div class="pc-row">
+      <div class="pc-top"><b>${esc(r.p)}</b><span>${mv(r.net)}</span></div>
+      <div class="pc-bar" style="width:${(r.spent / max) * 100}%">${r.spent ? r.cats.map(([c, v]) => `<div style="width:${(v / r.spent) * 100}%;background:${ECATS[c] || '#888'}"></div>`).join('') : ''}</div>
+      <div class="pc-leg">${r.cats.map(([c, v]) => `<span><i style="background:${ECATS[c] || '#888'}"></i>${esc(c)} ${mv(v)}</span>`).join('')}${r.refund > 0.5 ? `<span class="rf">↩︎ 환급 +${mv(r.refund)}</span>` : ''}${!r.cats.length && r.refund <= 0.5 ? '<span>쓴 돈 없음</span>' : ''}</div>
+    </div>`).join('') : ''}
+  </div>`;
 }
 /* 가계부 꾹 눌러 순서 바꾸기 (같은 날짜 안에서) */
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('.explist [data-elp]')) e.preventDefault(); });
@@ -3733,6 +3759,7 @@ document.addEventListener('click', (ev) => {
     case 'tab': S.tab = el.dataset.v; render(); window.scrollTo(0, 0); break;
     case 'rcomment': commentSheet(t, S.items.find((i) => i.id === id)); break;
     case 'moneyView': S.moneyView = el.dataset.v; render(); break;
+    case 'pcatOpen': S.pcatOpen = !S.pcatOpen; try { localStorage.setItem('pcatOpen', S.pcatOpen ? '1' : ''); } catch {} render(); break;
     case 'sumCur': S.sumLocal = !S.sumLocal; try { localStorage.setItem('sumLocal', S.sumLocal ? '1' : ''); } catch {} render(); break;
     case 'day': S.day = el.dataset.v; S.mapAll = false; render(); break;
     case 'newItem': itemForm(t, null); break;

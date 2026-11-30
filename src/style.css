@@ -611,6 +611,20 @@ input[type=date].inp{background:var(--fill);height:50px}
 .sum .big{font-size:34px;font-weight:800;letter-spacing:-.04em;color:var(--ink)}
 .sum .bars{border-radius:99px;overflow:hidden;height:10px}
 .sum .legend span{color:var(--ink2)}
+/* 사람별 쓴 돈 */
+.pcats{background:#fff;border-radius:24px;padding:4px 20px;margin:-4px 0 14px}
+.pc-hd{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:12px 0;font:inherit;color:var(--ink);text-align:left}
+.pc-hd span{font-size:14px;font-weight:600}
+.pc-hd small{font-size:11px;color:var(--ink3,#8B95A1);flex:1}
+.pc-hd .ti-caret{font-style:normal;font-size:11px;color:var(--ink2)}
+.pc-row{padding:10px 0 12px;border-top:1px solid #F2F4F6}
+.pc-top{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;margin-bottom:6px}
+.pc-top b{font-weight:600}
+.pc-top span{font-weight:700;font-variant-numeric:tabular-nums}
+.pc-bar{display:flex;height:6px;border-radius:99px;overflow:hidden;background:#F2F4F6;min-width:6px}
+.pc-leg{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:6px;font-size:11px;color:var(--ink2)}
+.pc-leg i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px}
+.pc-leg .rf{color:#12A36B}
 .exp{border:0;border-radius:18px;padding:14px 16px}
 .exp .ico{border-radius:14px}
 .exp .t{font-weight:700}
