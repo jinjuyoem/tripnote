@@ -1188,8 +1188,9 @@ label.f[hidden]{display:none}
 .rc-intro .rc-people .av:nth-child(2){animation-delay:1.78s}.rc-intro .rc-people .av:nth-child(3){animation-delay:1.86s}.rc-intro .rc-people .av:nth-child(4){animation-delay:1.94s}
 .rc-intro .rc-scroll{position:absolute;bottom:14px;left:0;right:0;font-size:12px;color:var(--ink3,#8B95A1);display:flex;flex-direction:column;align-items:center;gap:4px;animation:rcUp 1s ease 2.4s both}
 .rc-intro .rc-scroll i{font-style:normal;font-size:16px;animation:rcBob 1.8s ease-in-out 2.4s infinite}
-.rc-ch{min-height:72svh;display:flex;flex-direction:column;justify-content:center;padding:40px 0}
-.rc-ch.days{min-height:auto;padding-top:60px}
+.rc-ch{display:flex;flex-direction:column;justify-content:center;padding:28px 0 8px}
+.rc-ch.rc-end{min-height:50svh;padding-bottom:40px}
+.rc-ch.days{padding-top:28px}
 .rc-cap{font-size:22px;font-weight:700;letter-spacing:-.03em;text-align:center;margin:0 0 22px;color:var(--ink);line-height:1.35}
 .rc-cap small{display:block;font-size:13px;font-weight:500;color:var(--ink2);margin-top:6px;letter-spacing:0}
 .rc-cap.rc-a{transform:translateY(10px);filter:blur(6px);transition:opacity 1s ease var(--d,0ms),transform 1s cubic-bezier(.2,.8,.2,1) var(--d,0ms),filter 1s ease var(--d,0ms)}

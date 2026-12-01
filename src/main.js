@@ -1564,7 +1564,7 @@ function animateRecap(v) {
   const io = new IntersectionObserver((ents) => ents.forEach((en) => {
     if (!en.isIntersecting) return; const el = en.target; io.unobserve(el); el.classList.add('in');
     el.querySelectorAll('[data-cnt]').forEach(count);
-  }), { root: v, threshold: 0.25, rootMargin: '0px 0px -18% 0px' });
+  }), { root: v, threshold: 0.25, rootMargin: '0px 0px -8% 0px' });
   // 장면마다: 문구 먼저, 내용은 조금 뒤에 (화면에 들어올 때만 움직임 시작)
   v.querySelectorAll('.rc-ch').forEach((ch) => ch.querySelectorAll('.rc-a').forEach((el, k) => { el.style.setProperty('--d', `${k === 0 ? 0 : 250 + Math.min(k - 1, 2) * 120}ms`); io.observe(el); }));
 }
