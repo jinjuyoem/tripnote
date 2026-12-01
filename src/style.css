@@ -1374,3 +1374,5 @@ button.xfer.ok .arrow{color:inherit}
 .rc-day.in .rc-tl li,.rc-day.in .rc-route span,.rc-route.in span{animation:rcSoft 1.2s cubic-bezier(.16,1,.3,1) calc(.35s + var(--k,0) * .14s) both}
 .rd-legend.in > div{animation:rcSoft 1.2s cubic-bezier(.16,1,.3,1) calc(.3s + var(--k,0) * .12s) both}
 .rd-svg g circle{transition:stroke-dasharray 1.6s cubic-bezier(.16,1,.3,1) calc(.3s + var(--k,0) * .22s)}
+.rd-legend{margin-bottom:12px}
+.rc-ch .rc-a{--d:0ms}

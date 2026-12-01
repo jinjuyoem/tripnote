@@ -1583,12 +1583,15 @@ function animateRecap(v) {
       el.textContent = isWon ? won(n) : n + suf; if (p < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   };
-  const io = new IntersectionObserver((ents) => ents.forEach((en) => {
-    if (!en.isIntersecting) return; const el = en.target; io.unobserve(el); el.classList.add('in');
-    el.querySelectorAll('[data-cnt]').forEach(count);
-  }), { root: v, threshold: 0.25, rootMargin: '0px 0px -8% 0px' });
-  // 장면마다: 문구 먼저, 내용은 조금 뒤에 (화면에 들어올 때만 움직임 시작)
-  v.querySelectorAll('.rc-ch').forEach((ch) => ch.querySelectorAll('.rc-a').forEach((el, k) => { el.style.setProperty('--d', `${k === 0 ? 0 : 450 + Math.min(k - 1, 2) * 220}ms`); io.observe(el); }));
+  // 위에서 아래 순서대로 하나씩: 화면에 들어온 것들을 위치순으로 줄 세워 앞 것보다 STEP 뒤에 나타나게
+  const STEP = 320; let next = 0;
+  const show = (el) => { el.classList.add('in'); el.querySelectorAll('[data-cnt]').forEach(count); };
+  const io = new IntersectionObserver((ents) => {
+    ents.filter((en) => en.isIntersecting).map((en) => en.target)
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      .forEach((el) => { io.unobserve(el); const now = performance.now(); next = Math.max(now, next + STEP); setTimeout(() => show(el), next - now); });
+  }, { root: v, threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+  v.querySelectorAll('.rc-ch .rc-a').forEach((el) => io.observe(el));
 }
 
 /* ---------- 리캡: 우리끼리 어워드 · 후기 · 서로에게 한마디 ---------- */
