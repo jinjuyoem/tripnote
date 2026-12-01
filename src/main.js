@@ -1271,19 +1271,18 @@ async function openRecap(t) {
         <div class="rc-people">${(t.members || []).map((u) => avatar(u, 30, t.memberNames?.[u])).join('')}</div></div>
       <div class="rc-scroll">천천히 내려보세요<i>↓</i></div></section>
     ${rcCh('우리가 다녀온 곳들', '', `<div class="rc-grid rc-a">
-      <div><span>📍</span><b data-cnt="${sum('places')}">${sum('places')}</b><i>곳 방문${done ? ` (${done} 완료)` : ''}</i></div>
+      <div class="wide"><span>📍</span><b data-cnt="${sum('places')}">${sum('places')}</b><i>곳 방문${done ? ` (${done} 완료)` : ''}</i></div>
       <div><span>🗺</span><b data-cnt="${areas.list.length || 1}" data-suf="곳">${areas.list.length || 1}곳</b><i>도시·동네</i></div>
       <div><span>🍜</span><b data-cnt="${sum('meals')}" data-suf="끼">${sum('meals')}끼</b><i>맛집</i></div>
       <div><span>☕</span><b data-cnt="${sum('cafes')}" data-suf="곳">${sum('cafes')}곳</b><i>카페</i></div>
       <div><span>🛍</span><b data-cnt="${sum('shops')}" data-suf="곳">${sum('shops')}곳</b><i>쇼핑</i></div>
-      <div><span>📷</span><b data-cnt="${nPics}" data-suf="장">${nPics}장</b><i>사진</i></div>
     </div>`)}
     ${areas.seq.length > 1 ? rcCh('이렇게 움직였어요', areas.seq.map((a) => a.name).join(' → '), `<div class="rcm rc-a">${routeMapSvg(areas)}</div>
       <div class="rc-route rcm-route rc-a">${areas.seq.map((a, k) => `<span style="--c:#2E5BFF;--k:${k}">${esc(a.name)}<small>${esc(a.dayTxt)}</small></span>`).join('<em>→</em>')}</div>`) : ''}
     ${walkM || fst.n || wst.n ? rcCh('숫자로 보는 여행', '', `<div class="rc-num rc-a">
       ${walkM ? `<div><span>🚶</span><b data-cnt="${Math.round(walkM / 100) / 10}" data-dec="1" data-suf="km">${fmtKm(walkM)}km</b><i>약 ${num(Math.round(walkM / 0.72 / 100) * 100)}보 · ${esc(walkFun(walkM))}</i></div>` : ''}
       ${fst.n ? `<div><span>✈️</span><b>${fmtDur(fst.mins * 60)}</b><i>하늘 위에서${fst.km ? ` · ${num(Math.round(fst.km))}km` : ''}${fst.mins >= 120 ? ` · 영화 ${Math.floor(fst.mins / 120)}편 볼 시간` : ''}</i></div>` : ''}
-      ${wst.n ? `<div><span>${wst.rain ? '🌦' : '☀️'}</span><b>맑은 날 ${wst.sun}일</b><i>${wst.rain ? `비·눈 온 날 ${wst.rain}일${wst.rain >= wst.sun ? ' · 그래도 즐거웠죠' : ''}` : '날씨 요정이 함께했어요'}</i></div>` : ''}
+      ${wst.n ? `<div>${wxLine(wst)}</div>` : ''}
       ${wst.hot ? `<div><span>🌡</span><b>${Math.round(wst.hot.max)}°</b><i>제일 더운 날 · Day ${wst.hot.k + 1}${wst.cold && wst.cold.min != null ? ` / 제일 추울 때 ${Math.round(wst.cold.min)}°` : ''}</i></div>` : ''}
     </div>`) : ''}
     ${ttype ? rcCh('그래서, 이번 여행은', '', `<div class="rc-type rc-a"><div class="rct-e">${ttype.emoji}</div><div class="rct-t">${esc(ttype.title)}</div><div class="rct-s">${esc(ttype.sub)}</div>
@@ -1296,8 +1295,9 @@ async function openRecap(t) {
       ${topWalk && topWalk.walkS ? `<div>🚶 가장 많이 걸은 날<b>${esc(dayLabel(topWalk, per.indexOf(topWalk)))} · ${fmtDur(topWalk.walkS)}</b></div>` : ''}
     </div>` : ''}`) : ''}
     ${(() => { const a = awardsHtml(t); return a ? rcCh('🏆 우리끼리 어워드', '', a) : ''; })()}
-    ${rcCh('하루하루 다시 걸어볼게요', '', per.map((x, i) => `<div class="rc-day rc-a"><div class="rc-dh"><b>${esc(dayLabel(x, i))}</b>${W[x.d] ? `<span>${W[x.d].emoji} ${Math.round(W[x.d].max)}°</span>` : ''}${x.spent ? `<span class="mono">${won(x.spent)}</span>` : ''}</div>
-      <div class="rc-route">${x.items.length ? x.items.map((it, k) => `<span style="--c:${(ICATS[it.cat] || ICATS.기타)[1]};--k:${k}">${esc(it.title)}</span>`).join('<em>→</em>') : '<span class="muted">기록 없음</span>'}</div>
+    ${rcCh('하루하루 다시 걸어볼게요', '', per.map((x, i) => `<div class="rc-day rc-a" style="--dc:${DAYCOLORS[i % DAYCOLORS.length]}"><div class="rc-dh"><div class="rc-dn"><b>Day ${i + 1}</b>${x.d.startsWith('day') ? '' : `<small>${esc(md(x.d))}</small>`}</div>
+        <div class="rc-dm">${W[x.d] ? `<span>${W[x.d].emoji} ${Math.round(W[x.d].max)}°</span>` : ''}${x.spent ? `<span class="mono">${won(x.spent)}</span>` : ''}</div></div>
+      ${x.items.length ? `<ol class="rc-tl">${x.items.map((it, k) => `<li style="--c:${(ICATS[it.cat] || ICATS.기타)[1]};--k:${k}"><i></i><span>${esc(it.title)}</span>${it.time ? `<time>${esc(it.time)}</time>` : ''}</li>`).join('')}</ol>` : '<p class="rc-none">쉬어 가는 날</p>'}
       ${(() => { const ps = x.items.flatMap((it) => picsOf(it).map((src) => [src, it.title])); return ps.length ? `<div class="rc-pics">${ps.map(([src, cap], k) => `<button class="rc-pic" data-rc="pic" style="--r:${[-2.5, 1.8, -1, 2.6][k % 4]}deg"><img src="${src}" alt="" loading="lazy"><i>${esc(cap)}</i></button>`).join('')}</div>` : ''; })()}</div>`).join(''), 'days')}
     ${leftWish.length ? rcCh('다음엔 여기도', `못 간 찜 ${leftWish.length}곳`, `<div class="rc-route rc-a">${leftWish.map((p, k) => `<span style="--c:${(ICATS[p.cat] || ICATS.기타)[1]};--k:${k}">${esc(p.name)}</span>`).join('')}</div>`) : ''}
     <section class="rc-ch rc-end"><p class="rc-cap rc-a">수고했어요, 또 같이 떠나요</p><div class="rc-a rc-plane">✈︎</div>
@@ -1427,6 +1427,10 @@ function routeMapSvg(areas) {
 }
 /** 비행: 탄 편 수, 하늘에 있던 시간(현지 시각 → 시차 맞춤), 거리 */
 function flightStats(t) {
+  // 동행이 따로따로 오면 비행기를 다 더하면 안 됨 → 사람별로 더해서 내 것(없으면 제일 긴 사람)
+  const people = peopleOf(t); const mine = myName(t);
+  const per = {}; people.forEach((p) => { per[p] = { n: 0, mins: 0, km: 0 }; });
+  const add = (f, m, d) => { const w = (f.who || []).filter((x) => x in per); (w.length ? w : people).forEach((p) => { per[p].n++; per[p].mins += m; per[p].km += d; }); };
   let mins = 0, km = 0, n = 0;
   const u = (at) => Date.parse(String(at).replace(' ', 'T').slice(0, 16) + 'Z');
   const off = (g, at) => (!g ? null : inKorea(g) ? 540 : t.tz ? tzOffsetMin(t.tz, new Date(u(at))) : Math.round(g.lng / 15) * 60);
@@ -1437,9 +1441,11 @@ function flightStats(t) {
     let m = (u(f.arrAt) - o2 * 6e4 - (u(f.depAt) - o1 * 6e4)) / 6e4;
     if (!(m >= 20 && m <= 20 * 60)) m = d ? (d / 780) * 60 + 30 : 0;
     if (!m) continue;
-    n++; mins += Math.round(m); km += d;
+    n++; mins += Math.round(m); km += d; add(f, Math.round(m), d);
   }
-  return { n, mins, km };
+  if (!people.length) return { n, mins, km };
+  const best = per[mine]?.n ? per[mine] : Object.values(per).sort((a, b) => b.mins - a.mins)[0];
+  return best && best.n ? best : { n: 0, mins: 0, km: 0 };
 }
 /** 날씨: 맑은 날·비 온 날·제일 더운 날 (작년 날씨로 채운 날은 빼고) */
 function weatherStats(W, days) {
@@ -1452,6 +1458,12 @@ function weatherStats(W, days) {
     if (w.min != null && (!cold || w.min < cold.min)) cold = { min: w.min, k };
   });
   return { n, sun, rain, hot, cold };
+}
+/** 리캡 날씨 한 줄: 맑은 날이 0일이면 '날씨 요정' 문구 안 씀 */
+function wxLine({ n, sun, rain }) {
+  if (rain) return `<span>🌦</span><b>${sun ? `맑은 날 ${sun}일` : `비·눈 온 날 ${rain}일`}</b><i>${sun ? `비·눈 온 날 ${rain}일${rain >= sun ? ' · 그래도 즐거웠죠' : ''}` : '그래도 즐거웠죠'}</i>`;
+  if (!sun) return '<span>⛅</span><b>비 온 날 0일</b><i>구름은 꼈지만 비는 없었어요</i>';
+  return `<span>☀️</span><b>맑은 날 ${sun}일</b><i>${sun * 2 >= n ? '날씨 요정이 함께했어요' : '비는 한 번도 안 왔어요'}</i>`;
 }
 const fmtKm = (m) => (m / 1000).toFixed(1).replace(/\.0$/, '');
 const walkFun = (m) => { const k = m / 1000; return k >= 42.195 ? `마라톤 ${(k / 42.195).toFixed(1)}번 거리` : k >= 2.5 ? `석촌호수 ${Math.floor(k / 2.5)}바퀴` : '가볍게 산책'; };
