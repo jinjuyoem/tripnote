@@ -1344,3 +1344,19 @@ button.xfer.ok .arrow{color:inherit}
 .rc-tl li time{font-size:11.5px;color:var(--ink3,#8B95A1);font-variant-numeric:tabular-nums}
 .rc-day.in .rc-tl li{animation:rcUp .6s cubic-bezier(.2,.8,.2,1) calc(.2s + var(--k,0) * .07s) both}
 .rc-none{margin:0;font-size:13px;color:var(--ink3,#8B95A1)}
+/* 리캡 지출 도넛 */
+.rc-donut{position:relative;width:min(240px,70vw);margin:4px auto 18px}
+.rd-svg{display:block;width:100%;height:auto}
+.rd-svg g circle{stroke-dasharray:0 999;transition:stroke-dasharray .9s cubic-bezier(.3,.7,.2,1) calc(.15s + var(--k,0) * .12s)}
+.rc-donut.in .rd-svg g circle{stroke-dasharray:var(--len) 999}
+.rd-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px}
+.rd-mid small{font-size:11.5px;color:var(--ink2)}
+.rd-mid b{font-size:21px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.rd-legend{background:#fff;border-radius:18px;padding:6px 16px}
+.rd-legend > div{display:flex;align-items:center;gap:8px;padding:9px 0;font-size:14px}
+.rd-legend > div + div{border-top:1px solid var(--line,#EEF0F3)}
+.rd-legend i{width:9px;height:9px;border-radius:50%;flex:none}
+.rd-legend span{flex:1}
+.rd-legend em{font-style:normal;font-size:12px;color:var(--ink2)}
+.rd-legend b{font-weight:600;min-width:84px;text-align:right}
+.rd-legend.in > div{animation:rcUp .55s cubic-bezier(.2,.8,.2,1) calc(.1s + var(--k,0) * .06s) both}

@@ -1287,9 +1287,9 @@ async function openRecap(t) {
     </div>`) : ''}
     ${ttype ? rcCh('그래서, 이번 여행은', '', `<div class="rc-type rc-a"><div class="rct-e">${ttype.emoji}</div><div class="rct-t">${esc(ttype.title)}</div><div class="rct-s">${esc(ttype.sub)}</div>
       <div class="rct-bars">${ttype.rows.map(([k, e, x]) => `<div class="rct-row"><span>${e} ${k}</span><div><i style="--w:${Math.round(x * 100)}%"></i></div><b>${Math.round(x * 100)}%</b></div>`).join('')}</div></div>`) : ''}
-    ${total ? rcCh('얼마나 썼을까요', '아깝지 않은 돈이었길', `<div class="sum rc-money rc-a"><div class="lbl">총 지출</div><div class="big" data-cnt="${Math.round(total)}" data-won="1">${won(total)}</div>
-      <div class="bars">${cats.map(([c, x]) => `<div style="width:${(x / total) * 100}%;background:${ECATS[c] || '#888'}"></div>`).join('')}</div>
-      <div class="legend">${cats.map(([c, x]) => `<span><i style="background:${ECATS[c] || '#888'}"></i>${esc(c)} ${won(x)}</span>`).join('')}<span>· 1인당 약 ${won(total / ppl)}</span></div></div>
+    ${total ? rcCh('얼마나 썼을까요', '아깝지 않은 돈이었길', `<div class="rc-money rc-donut rc-a">${donutSvg(cats)}
+        <div class="rd-mid"><small>총 지출</small><b data-cnt="${Math.round(total)}" data-won="1">${won(total)}</b><small>1인당 약 ${won(total / ppl)}</small></div></div>
+      <div class="rd-legend rc-a">${cats.filter(([, x]) => x > 0).map(([c, x], k) => `<div style="--k:${k}"><i style="background:${ECATS[c] || '#888'}"></i><span>${CAT_EMOJI[c] || ''} ${esc(c)}</span><em>${Math.round((x / cats.reduce((s2, [, y]) => s2 + Math.max(0, y), 0)) * 100)}%</em><b class="mono">${won(x)}</b></div>`).join('')}</div>
     ${(topSpend && topSpend.spent) || (topWalk && topWalk.walkS) ? `<div class="rc-best rc-a">
       ${topSpend && topSpend.spent ? `<div>💸 가장 많이 쓴 날<b>${esc(dayLabel(topSpend, per.indexOf(topSpend)))} · ${won(topSpend.spent)}</b></div>` : ''}
       ${topWalk && topWalk.walkS ? `<div>🚶 가장 많이 걸은 날<b>${esc(dayLabel(topWalk, per.indexOf(topWalk)))} · ${fmtDur(topWalk.walkS)}</b></div>` : ''}
@@ -1458,6 +1458,16 @@ function weatherStats(W, days) {
     if (w.min != null && (!cold || w.min < cold.min)) cold = { min: w.min, k };
   });
   return { n, sun, rain, hot, cold };
+}
+/** 리캡 지출 도넛: 분류별 호(arc), 스크롤하면 한 바퀴 그려짐 */
+function donutSvg(cats) {
+  const pos = cats.filter(([, x]) => x > 0); const tot = pos.reduce((s, [, x]) => s + x, 0) || 1;
+  const R = 70, C = 2 * Math.PI * R, gap = pos.length > 1 ? 2.5 : 0; let acc = 0;
+  const arcs = pos.map(([c, x], k) => {
+    const len = Math.max(0.5, (x / tot) * C - gap); const off = -acc; acc += (x / tot) * C;
+    return `<circle r="${R}" cx="90" cy="90" fill="none" stroke="${ECATS[c] || '#888'}" stroke-width="22" stroke-dasharray="${len} ${C}" stroke-dashoffset="${off}" style="--len:${len};--k:${k}"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 180 180" class="rd-svg"><circle r="${R}" cx="90" cy="90" fill="none" stroke="var(--fill,#F2F4F6)" stroke-width="22"/><g transform="rotate(-90 90 90)">${arcs}</g></svg>`;
 }
 /** 리캡 날씨 한 줄: 맑은 날이 0일이면 '날씨 요정' 문구 안 씀 */
 function wxLine({ n, sun, rain }) {
